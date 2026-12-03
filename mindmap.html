@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e1e1e">
+<title>Raphaël Desjardins – Poster collection</title>
+<style>
+  :root {
+    --bg: #1e1e1e;
+    --line: #4d4d4d;
+    --ink: #dadada;
+    --soft: #8f8f8f;
+    --red: #d8352a;                /* placeholder while a poster loads */
+    --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --top: max(18px, env(safe-area-inset-top));
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); }
+  body { min-height: 100%; }
+
+  /* top bar */
+  .bar { position: fixed; z-index: 6; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start;
+         padding: var(--top) 5vw 14px; background: linear-gradient(var(--bg) 70%, transparent); pointer-events: none; }
+  .bar > * { pointer-events: auto; }
+  .back { padding: 6px 0; font: 700 14px var(--font); color: var(--ink); text-decoration: none; }
+  .back:hover { text-decoration: underline; }
+  .back:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+  .meta { text-align: right; pointer-events: none; }
+  .meta b { display: block; padding-top: 6px; font: 500 13px var(--font); color: var(--soft); }
+  .meta i { font: italic 300 11px var(--font); color: var(--soft); }
+
+  /* the stage: every poster fits on this one screen, no scroll */
+  html, body { height: 100%; height: 100dvh; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  main { position: fixed; z-index: 1; left: 5vw; right: 5vw; top: calc(var(--top) + 52px); bottom: 24px; }
+  .card { position: absolute; left: 0; top: 0; overflow: hidden; cursor: zoom-in; background: var(--red); box-shadow: 0 4px 16px rgba(0,0,0,.45);
+          transform: rotate(var(--r, 0deg)); transition: transform .25s cubic-bezier(.2,.7,.2,1), left .45s ease, top .45s ease, width .45s ease, height .45s ease; }
+  .card img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
+  .card .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 6px 6px; text-align: center; opacity: 0; pointer-events: none; transition: opacity .2s;
+               background: linear-gradient(transparent, rgba(0,0,0,.85)); }
+  .card .cap b { display: block; font: 700 11px/1.25 var(--font); color: #fff; }
+  .card .cap i { font: italic 300 10px/1.25 var(--font); color: #ccc; }
+  .card .cap b, .card .cap i { overflow-wrap: anywhere; }
+  /* Artists mode: names always visible, size follows the poster size */
+  .artists .card .cap { opacity: 1; padding-top: 16px; }
+  .artists .card .cap b { font-size: var(--cs, 11px); }
+  .artists .card .cap i { font-size: calc(var(--cs, 11px) * .9); }
+  .artists .card.tiny .cap i { display: none; }
+  #nomatch { position: fixed; z-index: 2; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; pointer-events: none; font: 300 13px/1.5 var(--font); color: var(--soft); }
+  #nomatch[hidden] { display: none; }
+  @media (hover: hover) { .card:hover { transform: rotate(0deg) scale(1.6); z-index: 50; box-shadow: 0 10px 40px rgba(0,0,0,.7); } .card:hover .cap { opacity: 1; } }
+
+  /* floating dock at the bottom: Notes - Filters - Artists - Errors */
+  :root { --dock: 78px; }
+  main { bottom: calc(var(--dock) + env(safe-area-inset-bottom)); }
+  #dock { position: fixed; z-index: 30; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 4px; padding: 5px;
+          background: rgba(30,30,30,.88); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1.5px solid var(--line); border-radius: 999px; box-shadow: 0 8px 30px rgba(0,0,0,.55); }
+  #dock button { display: flex; align-items: center; gap: 7px; font: 700 13px var(--font); color: var(--ink); background: transparent; border: 0; border-radius: 999px; padding: 9px 16px; cursor: pointer; white-space: nowrap; }
+  #dock button:hover:not(:disabled) { background: rgba(255,255,255,.09); }
+  #dock button.on, #dock button.on:hover { background: var(--ink); color: var(--bg); }
+  #dock button:disabled { opacity: .4; cursor: default; }
+  #dock button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  #dock .badge { min-width: 18px; padding: 0 6px; border-radius: 999px; background: var(--red); color: #fff; font: 700 11px/18px var(--font); text-align: center; }
+  #dock .badge[hidden] { display: none; }
+
+  /* decade buttons: pop up above the dock when you press Filters */
+  #filters { position: fixed; z-index: 29; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 60px); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+             width: max-content; max-width: min(92vw, 560px); padding: 12px; background: rgba(30,30,30,.97); border: 1.5px solid var(--line); border-radius: 20px; box-shadow: 0 8px 30px rgba(0,0,0,.55); }
+  #filters[hidden] { display: none; }
+  #filters button { font: 700 12px var(--font); color: var(--ink); background: var(--bg); border: 1.5px solid var(--line); border-radius: 999px; padding: 7px 14px; cursor: pointer; white-space: nowrap; flex: none; }
+  #filters button:hover { border-color: var(--ink); }
+  #filters button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  @media (max-width: 700px) {
+    main { left: 4vw; right: 4vw; top: calc(var(--top) + 44px); }
+    .bar { padding-left: 4vw; padding-right: 4vw; }
+    #box .cap b { font-size: 15px; }
+    #dock { max-width: 96vw; } #dock button { padding: 9px 12px; }
+    #filtersLbl { max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
+  }
+
+  /* full pages (Notes, Errors): they sit under the dock so you can jump from one to the other */
+  .page { position: fixed; z-index: 20; inset: 0; display: none; padding: var(--top) 5vw calc(var(--dock) + env(safe-area-inset-bottom)); background: var(--bg); }
+  .page.open { display: flex; }
+  .page .wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; max-width: 760px; margin: 0 auto; }
+  .page header { display: flex; align-items: baseline; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .page h2 { margin: 0; font: 700 18px var(--font); }
+  .page .sub { flex: 1; font: italic 300 12px var(--font); color: var(--soft); }
+  .page .x { font: 300 30px/1 var(--font); color: var(--ink); background: none; border: 0; cursor: pointer; padding: 0 4px; align-self: center; }
+  .page .body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 0 24px; }
+  .page h3 { margin: 22px 0 8px; font: 700 14px var(--font); }
+  .page h3:first-child { margin-top: 0; }
+  .page h3 span { font-weight: 300; color: var(--soft); }
+  .page ul { margin: 0; padding: 0; list-style: none; }
+  .page li { padding: 9px 0; border-bottom: 1px solid #2c2c2c; font: 400 13px/1.4 var(--font); word-break: break-word; }
+  .page li i { display: block; margin-top: 2px; font: italic 300 11px var(--font); color: var(--soft); }
+  .page .none { margin: 0; font: 300 13px/1.5 var(--font); color: var(--soft); }
+  .page .ok { color: #7fc48a; }
+  .note { padding: 14px 0; border-top: 1px solid var(--line); }
+  .note:first-child { padding-top: 0; border-top: 0; }
+  .note time { display: block; margin-bottom: 4px; font: 700 11px var(--font); letter-spacing: .02em; color: var(--soft); }
+  .note p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 14px/1.55 var(--font); }
+  .note a { color: var(--ink); text-decoration: underline; }
+  #notesBody .btn { display: inline-block; margin-top: 16px; }
+  @media (pointer: coarse), (max-width: 700px) { .note p { font-size: 15px; } #notesBody .btn { padding: 13px 20px; } }
+
+  #empty { position: fixed; z-index: 3; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; padding: 24px; }
+  #empty[hidden] { display: none; }
+  #empty h2 { margin: 0; font: 700 18px var(--font); }
+  #empty p { margin: 0; max-width: 470px; font: 300 13px/1.5 var(--font); color: var(--soft); }
+  #empty p b { color: var(--ink); font-weight: 700; }
+  .btn { cursor: pointer; font: 700 13px var(--font); color: var(--ink); border: 1.5px solid var(--ink); border-radius: 999px; padding: 9px 18px; }
+  .btn:hover { background: var(--ink); color: var(--bg); }
+
+  #box { position: fixed; z-index: 10; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 4vh 4vw; background: rgba(10,10,10,.92); cursor: zoom-out; }
+  #box.open { display: flex; }
+  #box img { max-width: 100%; max-height: calc(100% - 70px); object-fit: contain; box-shadow: 0 10px 60px rgba(0,0,0,.7); background: var(--red); cursor: default; }
+  #box .cap { text-align: center; max-width: 80vw; }
+  #box .cap b { display: block; font: 700 16px var(--font); color: var(--ink); }
+  #box .cap i { font: italic 300 13px var(--font); color: var(--soft); }
+  #box .x { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 5vw; font: 300 34px/1 var(--font); color: var(--ink); background: none; border: 0; cursor: pointer; padding: 4px 8px; }
+
+  /* phone: big tap targets, pages follow the on-screen keyboard, safe areas */
+  .page { top: var(--vvt, 0px); bottom: auto; height: var(--vvh, 100dvh);
+          padding-left: max(5vw, env(safe-area-inset-left)); padding-right: max(5vw, env(safe-area-inset-right)); }
+  .page .body { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+  #filters { max-height: 55vh; max-height: 55dvh; overflow-y: auto; }
+  @media (pointer: coarse), (max-width: 700px) {
+    :root { --dock: 86px; }
+    #dock button { min-height: 44px; padding: 0 16px; }
+    #filters button { min-height: 40px; padding: 0 16px; font-size: 13px; }
+    .page header { align-items: center; }
+    .page .x { min-width: 44px; min-height: 44px; font-size: 34px; }
+    .page .tool { min-height: 38px; }
+    .page li { padding: 12px 0; }
+    .back { padding: 12px 16px 12px 0; }
+    #box .x { padding: 10px 12px; }
+  }
+  @media (max-width: 440px) { #dock { gap: 2px; padding: 4px; } #dock button { padding: 0 10px; font-size: 12px; gap: 5px; } #filtersLbl { max-width: 72px; } }
+</style>
+</head>
+<body>
+<div class="bar">
+  <a class="back" href="index.html">Back</a>
+  <div class="meta" aria-hidden="true"><b>Poster collection</b><i id="stats"></i></div>
+</div>
+
+<main id="list"></main>
+<div id="nomatch" hidden>No poster with a known artist here.</div>
+<nav id="filters" aria-label="Filter by decade" hidden></nav>
+
+<section class="page" id="pgErrors" role="dialog" aria-label="Errors" aria-hidden="true">
+  <div class="wrap">
+    <header><h2>Errors</h2><span class="sub" id="errSub"></span><button class="x" type="button" data-close aria-label="Close">&times;</button></header>
+    <div class="body" id="errBody"></div>
+  </div>
+</section>
+
+<section class="page" id="pgNotes" role="dialog" aria-label="Notes" aria-hidden="true">
+  <div class="wrap">
+    <header><h2>Notes</h2><span class="sub" id="noteSub"></span><button class="x" type="button" data-close aria-label="Close">&times;</button></header>
+    <div class="body" id="notesBody"></div>
+  </div>
+</section>
+
+<div id="dock" role="toolbar" aria-label="Tools">
+  <button id="dkNotes" type="button" aria-expanded="false">Notes</button>
+  <button id="dkFilters" type="button" aria-expanded="false" disabled><span id="filtersLbl">Filters</span></button>
+  <button id="dkArtists" type="button" aria-pressed="false" disabled>Artists</button>
+  <button id="dkErrors" type="button" aria-expanded="false">Errors <span class="badge" id="errBadge" hidden>0</span></button>
+</div>
+
+<div id="box" aria-hidden="true">
+  <button class="x" id="boxX" aria-label="Close">&times;</button>
+  <img id="boxImg" alt="">
+  <div class="cap"><b id="boxT"></b><i id="boxS"></i></div>
+</div>
+
+<div id="empty" hidden>
+  <h2>No posters found</h2>
+  <p>Run <b>make_posters.sh</b> once: it creates <b>posters.js</b> next to this page, with the list of your <b>posters</b> folder and your <b>names</b> file. Or load them right now (this is not kept after you close the page):</p>
+  <label class="btn">Choose the posters folder<input id="pickDir" type="file" webkitdirectory multiple hidden></label>
+  <label class="btn">Choose the names file<input id="pickNames" type="file" accept=".txt,text/plain" hidden></label>
+</div>
+
+<!-- written by make_posters.sh: window.POSTER_FILES and window.POSTER_NAMES -->
+<script src="posters.js"></script>
+<script>
+// ============================================================================
+//  SETTINGS
+// ============================================================================
+const NOT_SEARCHED = 'Not Searched';
+const NOT_FOUND    = 'Not Found';
+
+// ============================================================================
+//  READING THE NAMES FILE
+//  Supported lines:   Movie Name (Date) - Artist        Movie Name (Date) - Not Found        Movie Name (Date)
+//                     or tab separated:  Movie Name (Date)<TAB>Artist     /     Movie Name<TAB>Date<TAB>Artist
+// ============================================================================
+const IMG_RE = /\.(jpe?g|png|webp|gif|avif|svg)$/i;
+const norm = s => String(s || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const yearOf = s => { const m = /(?:1[5-9]|20)\d{2}/.exec(s || ''); return m ? +m[0] : null; };
+
+function splitTitleDate(s) {          // takes the LAST (...) that contains a digit as the date
+  const re = /\(([^()]*)\)/g; let m, last = null;
+  while ((m = re.exec(s))) if (/\d/.test(m[1])) last = m;
+  if (!last) return { title: s.trim(), date: '', rest: '' };
+  return { title: s.slice(0, last.index).trim(), date: last[1].trim(), rest: s.slice(last.index + last[0].length) };
+}
+function cleanArtist(rest) {
+  let a = String(rest || '').replace(/^[\s\-–—:|,;=>]+/, '').replace(/^by\s+/i, '').trim();
+  const cnt = (s, ch) => s.split(ch).length - 1;
+  while (a.endsWith(')') && cnt(a, ')') > cnt(a, '(')) a = a.slice(0, -1).trim();   // stray ")" at the end
+  const w = a.match(/^\((.*)\)$/); if (w) a = w[1].trim();
+  if (!a) return '';
+  if (/^not\s*f\w{2,5}$/i.test(a)) return NOT_FOUND;
+  if (/^not\s*s\w{4,8}$/i.test(a)) return NOT_SEARCHED;
+  return a;
+}
+function parseNames(lines) {
+  const byFull = new Map(), byTitle = new Map(), all = [];
+  for (const raw of lines) {
+    let s = String(raw).replace(/^\uFEFF/, '').normalize('NFC').trim().replace(/^[-•*]\s+/, '');
+    if (!s || s[0] === '#') continue;
+    let title, date, artist;
+    if (s.includes('\t')) {
+      const p = s.split('\t').map(x => x.trim()), f = splitTitleDate(p[0]);
+      if (f.date) { title = f.title; date = f.date; artist = p.slice(1).find(x => x) || f.rest; }
+      else { title = p[0]; date = p[1] || ''; artist = p.slice(2).find(x => x) || ''; }
+    } else { const t = splitTitleDate(s); title = t.title; date = t.date; artist = t.rest; }
+    if (!title) continue;
+    const e = { title, date, artist: cleanArtist(artist), raw: s, used: false, dup: false };
+    const kt = norm(title), kf = kt + '|' + norm(date);
+    if (byFull.has(kf)) e.dup = true; else byFull.set(kf, e);
+    all.push(e);
+    if (!byTitle.has(kt)) byTitle.set(kt, []);
+    byTitle.get(kt).push(e);
+  }
+  return { byFull, byTitle, all };
+}
+function makeItems(files, nameLines) {  // files: [{url, name}]  ->  one item per poster file
+  const { byFull, byTitle, all } = parseNames(nameLines || []);
+  let missing = 0; const noName = [];
+  const items = files.map(f => {
+    const base = f.name.normalize('NFC').replace(/\.[^./\\]+$/, '').replace(/[ _-]*\(\d{1,2}\)\s*$/, '').replace(/[ _-]+alt\d*\s*$/i, '').trim(), p = splitTitleDate(base);   // "Title (1984) (2)" and "Title alt" = a second poster of the same film
+   
+    const pt = p.title || base, kt = norm(pt);
+    let e = byFull.get(kt + '|' + norm(p.date));
+    let why = '';
+    if (!e) { const c = byTitle.get(kt); if (c && c.length === 1) e = c[0]; else if (c && c.length > 1) why = 'Several lines in the names file have this title: add the year to the file name, e.g. "Title (1984).jpg"'; }
+    if (e) e.used = true;
+    else { missing++; noName.push({ file: f.name, why: why || 'No line in the names file has this title' }); }
+    return { url: f.url, title: e ? e.title : pt, date: e ? (e.date || p.date) : p.date, artist: (e && e.artist) || NOT_SEARCHED };
+  });
+  const noImage = all.filter(e => !e.used).map(e => ({ line: e.raw, why: e.dup ? 'Duplicate of another line (same title and date)' : 'No poster file has this title' }));
+  return { items, missing, noName, noImage, hasNames: all.length > 0 };
+}
+
+// ============================================================================
+//  THE LIST: decade -> year -> posters, all in lines, scrolling down
+// ============================================================================
+const list = document.getElementById('list'), filtersNav = document.getElementById('filters');
+let DECADES = [], curFilter = null;
+const hasArtist = a => !!a && a !== NOT_FOUND && a !== NOT_SEARCHED;
+let artistsOnly = false, baseStats = '';
+const sub = it => it.date ? it.artist + ' (' + it.date + ')' : it.artist;
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+
+function build(items, missing) {
+  const map = new Map();
+  for (const it of items) {
+    const y = yearOf(it.date), d = y ? Math.floor(y / 10) * 10 : 0;
+    if (!map.has(d)) map.set(d, { label: d ? d + 's' : 'Unknown date', sort: d || 1e9, items: [] });
+    map.get(d).items.push(it);
+  }
+  const byYearTitle = (a, b) => (yearOf(a.date) || 0) - (yearOf(b.date) || 0) || a.title.localeCompare(b.title);
+  DECADES = [...map.values()].sort((a, b) => a.sort - b.sort);
+  DECADES.forEach(g => g.items.sort(byYearTitle));
+  baseStats = plural(items.length, 'poster') + (missing ? ' · ' + missing + ' not in the names file' : '');
+
+  filtersNav.innerHTML = ''; document.getElementById('dkFilters').disabled = false; document.getElementById('dkArtists').disabled = false;
+  const add = (label, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    b.addEventListener('click', () => setFilter(i === curFilter ? null : i));
+    filtersNav.appendChild(b);
+  };
+  add('All', null); DECADES.forEach((g, i) => add(g.label, i));
+  setFilter(null);
+}
+
+// seeded random, so the scatter stays the same when the window is resized
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+let cards = [], laidOut = 0;
+
+function card(it, rnd) {
+  const c = document.createElement('div'); c.className = 'card';
+  const im = document.createElement('img'); im.src = it.url; im.alt = it.title; im.decoding = 'async'; im.draggable = false;
+  c.a = 2 / 3;                                                    // width / height, replaced by the real shape once the image loads
+  c.jx = rnd(); c.jy = rnd() * 2 - 1; c.w8 = .3 + rnd(); c.style.setProperty('--r', ((rnd() * 2 - 1) * 3.5).toFixed(2) + 'deg');
+  im.onload = () => { if (im.naturalWidth && im.naturalHeight) { c.a = im.naturalWidth / im.naturalHeight; relayout(); } };
+  const cap = document.createElement('div'); cap.className = 'cap';
+  const b = document.createElement('b'); const s = document.createElement('i');
+  if (artistsOnly) { b.textContent = it.artist; s.textContent = it.date ? it.title + ' (' + it.date + ')' : it.title; }
+  else { b.textContent = it.title; s.textContent = sub(it); }
+  cap.append(b, s); c.append(im, cap); c.title = it.title;
+  c.addEventListener('click', () => openBox({ url: it.url, title: it.title, subText: sub(it) }));
+  return c;
+}
+
+// Biggest poster height that still lets every poster fit on the screen, then a loose, shuffled scatter around that
+function layout() {
+  const cw = list.clientWidth, ch = list.clientHeight, n = cards.length; if (!n || !cw || !ch) return;
+  const gap = 6, pack = (h, W) => { const rows = [[]]; let x = 0;
+    for (const c of cards) { const w = h * c.a; if (x > 0 && x + w > W) { rows.push([]); x = 0; } rows[rows.length - 1].push(c); x += w + gap; }
+    return rows; };
+  const W = cw * .94, H = ch * .92;
+  let lo = 6, hi = Math.min(ch * .7, 400);
+  for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2, r = pack(m, W); if (r.length * (m + gap) <= H) lo = m; else hi = m; }
+  const h = lo, rows = pack(h, W), T = rows.length * (h + gap) - gap, y0 = (ch - T) / 2;
+  rows.forEach((row, ri) => {
+    const rw = row.reduce((t, c) => t + h * c.a, 0) + gap * (row.length - 1), extra = Math.max(0, cw - rw - h * .3);
+    const tot = row.reduce((t, c) => t + c.w8, 0), last = ri === rows.length - 1;
+    let x = last ? (cw - rw) / 2 : h * .15;
+    row.forEach(c => {
+      const w = h * c.a, y = y0 + ri * (h + gap) + c.jy * Math.min(h * .12, Math.max(0, ch - T) / 2 + h * .05);
+      c.style.width = w + 'px'; c.style.height = h + 'px';
+      c.style.setProperty('--cs', Math.max(8, Math.min(13, h * .085)).toFixed(1) + 'px'); c.classList.toggle('tiny', h < 90);
+      c.style.left = Math.min(cw - w, Math.max(0, x)) + 'px'; c.style.top = Math.min(ch - h, Math.max(0, y)) + 'px';
+      x += w + gap + (last ? 0 : extra * c.w8 / tot);
+    });
+  });
+}
+function relayout() { cancelAnimationFrame(laidOut); laidOut = requestAnimationFrame(layout); }
+addEventListener('resize', relayout); addEventListener('orientationchange', () => setTimeout(relayout, 250));
+
+function setFilter(i) {
+  curFilter = i;
+  document.getElementById('filtersLbl').textContent = i === null ? 'Filters' : 'Filters \u00b7 ' + DECADES[i].label;
+  closeFilters();
+  [...filtersNav.children].forEach((b, k) => b.classList.toggle('on', (i === null ? 0 : i + 1) === k));
+  list.innerHTML = ''; cards = [];
+  const rnd = rng((Date.now() & 0xffff) + 1), pool = [];
+  for (const g of (i === null ? DECADES : [DECADES[i]])) pool.push(...g.items);
+  if (artistsOnly) { const keep = pool.filter(it => hasArtist(it.artist)); pool.length = 0; pool.push(...keep); }
+  for (let k = pool.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [pool[k], pool[j]] = [pool[j], pool[k]]; }   // shuffle
+  document.body.classList.toggle('artists', artistsOnly);
+  for (const it of pool) { const c = card(it, rnd); cards.push(c); list.appendChild(c); }
+  document.getElementById('nomatch').hidden = pool.length > 0;
+  document.getElementById('stats').textContent = baseStats + (artistsOnly ? ' · ' + pool.length + ' with an artist' : '');
+  layout();
+}
+
+// ---- large view of a poster (tap anywhere, the cross, or Esc to close)
+const box = document.getElementById('box'), boxImg = document.getElementById('boxImg');
+function openBox(n) {
+  boxImg.src = n.url; boxImg.alt = n.title;
+  document.getElementById('boxT').textContent = n.title;
+  document.getElementById('boxS').textContent = n.subText;
+  box.classList.add('open'); box.setAttribute('aria-hidden', 'false');
+}
+function closeBox() { box.classList.remove('open'); box.setAttribute('aria-hidden', 'true'); boxImg.removeAttribute('src'); }
+box.addEventListener('click', e => { if (e.target !== boxImg) closeBox(); });
+document.getElementById('boxX').addEventListener('click', closeBox);
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (box.classList.contains('open')) closeBox();
+  else if (!filtersNav.hidden) closeFilters();
+  else if (curPage) showPage(curPage);
+  else if (curFilter !== null) setFilter(null);
+});
+
+// ============================================================================
+//  DOCK: Notes - Filters - Artists - Errors
+// ============================================================================
+const dk = { notes: document.getElementById('dkNotes'), filters: document.getElementById('dkFilters'), artists: document.getElementById('dkArtists'), errors: document.getElementById('dkErrors') };
+const pageEl = { notes: document.getElementById('pgNotes'), errors: document.getElementById('pgErrors') };
+let curPage = null;
+
+function closeFilters() { filtersNav.hidden = true; dk.filters.classList.remove('on'); dk.filters.setAttribute('aria-expanded', 'false'); }
+function showPage(name) {                       // pressing the same button again closes the page
+  curPage = name === curPage ? null : name;
+  for (const k in pageEl) {
+    const on = k === curPage;
+    pageEl[k].classList.toggle('open', on); pageEl[k].setAttribute('aria-hidden', on ? 'false' : 'true');
+    dk[k].classList.toggle('on', on); dk[k].setAttribute('aria-expanded', on ? 'true' : 'false');
+  }
+  closeFilters();
+  if (curPage === 'notes') loadNotes();
+}
+dk.notes.addEventListener('click', () => showPage('notes'));
+dk.errors.addEventListener('click', () => showPage('errors'));
+dk.artists.addEventListener('click', () => {      // only posters whose artist is known, with the artist names shown
+  if (curPage) showPage(curPage);
+  artistsOnly = !artistsOnly;
+  dk.artists.classList.toggle('on', artistsOnly); dk.artists.setAttribute('aria-pressed', artistsOnly ? 'true' : 'false');
+  setFilter(curFilter);
+});
+dk.filters.addEventListener('click', () => {
+  if (!filtersNav.hidden) { closeFilters(); return; }
+  if (curPage) showPage(curPage);               // closes the open page
+  filtersNav.hidden = false; dk.filters.classList.add('on'); dk.filters.setAttribute('aria-expanded', 'true');
+});
+document.addEventListener('click', e => { if (!filtersNav.hidden && !filtersNav.contains(e.target) && !dk.filters.contains(e.target)) closeFilters(); });
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => showPage(curPage)));
+
+// ============================================================================
+//  ERRORS: photos with no line in the names file, and lines with no photo
+//  (uses exactly the same matching as the poster counter at the top)
+// ============================================================================
+function setErrors(noName, noImage, hasNames) {
+  const n = noName.length + noImage.length, badge = document.getElementById('errBadge'), body = document.getElementById('errBody');
+  badge.textContent = n; badge.hidden = !n;
+  document.getElementById('errSub').textContent = n ? plural(n, 'problem') : 'nothing to fix';
+  body.innerHTML = '';
+  const section = (title, rows, key, empty) => {
+    const h = document.createElement('h3'); h.append(title + ' ');
+    const c = document.createElement('span'); c.textContent = '(' + rows.length + ')'; h.append(c); body.appendChild(h);
+    if (!rows.length) { const p = document.createElement('p'); p.className = 'none ok'; p.textContent = empty; body.appendChild(p); return; }
+    const ul = document.createElement('ul');
+    for (const r of rows) {
+      const li = document.createElement('li'); li.append(r[key]);
+      const i = document.createElement('i'); i.textContent = r.why; li.appendChild(i); ul.appendChild(li);
+    }
+    body.appendChild(ul);
+  };
+  if (!hasNames) { const p = document.createElement('p'); p.className = 'none'; p.textContent = 'No names file was loaded, so every photo counts as not linked.'; body.appendChild(p); body.appendChild(document.createElement('br')); }
+  section('Photos with no name in the names file', noName.slice().sort((a, b) => a.file.localeCompare(b.file)), 'file', 'None: every photo is linked to a line.');
+  section('Names with no photo', hasNames ? noImage : [], 'line', hasNames ? 'None: every line has a photo.' : 'No names file loaded.');
+}
+
+// ============================================================================
+//  NOTES: read from notes.txt (next to this page) each time the page is opened
+//  A blank line starts a new note. If the first line of a note is a short date
+//  (e.g. "Thu 3 December 2026"), it is shown as the note's date.
+// ============================================================================
+const notesBody = document.getElementById('notesBody');
+let notesShown = false, notesPicked = null;
+const DATE_LINE = /(?:1[5-9]|20)\d{2}|\b\d{1,2}[\/.:-]\d{1,2}\b/;
+function linkify(el, text) {
+  text.split(/(https?:\/\/[^\s<>"]+)/g).forEach((part, i) => {
+    if (i % 2) {
+      const tail = (part.match(/[.,;:!?)]+$/) || [''])[0], url = part.slice(0, part.length - tail.length);
+      const a = document.createElement('a'); a.href = url; a.textContent = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      el.appendChild(a); if (tail) el.appendChild(document.createTextNode(tail));
+    } else if (part) el.appendChild(document.createTextNode(part));
+  });
+}
+function renderNotes(raw) {
+  const blocks = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split(/\n[ \t]*\n/).map(b => b.trim()).filter(Boolean);
+  notesBody.innerHTML = ''; notesShown = true;
+  document.getElementById('noteSub').textContent = blocks.length ? plural(blocks.length, 'note') : '';
+  if (!blocks.length) { const p = document.createElement('p'); p.className = 'none'; p.textContent = 'notes.txt is empty.'; notesBody.appendChild(p); return; }
+  for (const b of blocks) {
+    const lines = b.split('\n'), first = lines[0].trim(), d = document.createElement('div'); d.className = 'note';
+    let rest = b;
+    if (lines.length > 1 && first.length <= 60 && DATE_LINE.test(first)) {
+      const t = document.createElement('time'); t.textContent = first; d.appendChild(t); rest = lines.slice(1).join('\n').trim();
+    }
+    const p = document.createElement('p'); linkify(p, rest); d.appendChild(p); notesBody.appendChild(d);
+  }
+}
+function notesProblem() {
+  notesBody.innerHTML = '';
+  const p = document.createElement('p'); p.className = 'none';
+  p.textContent = 'Could not load notes.txt. Put it in the same folder as this page. If you opened the page straight from your computer, the browser blocks this: choose the file by hand instead (kept until you close the page).';
+  const l = document.createElement('label'); l.className = 'btn'; l.append('Choose notes.txt');
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.txt,text/plain'; inp.hidden = true;
+  inp.addEventListener('change', async () => { const f = inp.files[0]; if (f) { notesPicked = await f.text(); renderNotes(notesPicked); } });
+  l.appendChild(inp); notesBody.append(p, l);
+}
+async function loadNotes() {
+  if (notesPicked !== null) { renderNotes(notesPicked); return; }
+  if (!notesShown) notesBody.innerHTML = '<p class="none">Loading\u2026</p>';
+  try {
+    const r = await fetch('notes.txt', { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    renderNotes(await r.text());
+  } catch (e) { if (!notesShown) notesProblem(); }
+}
+
+// phone: the pages follow the visible area (browser bars)
+const vv = window.visualViewport;
+function fitVV() { if (!vv) return; const r = document.documentElement.style; r.setProperty('--vvh', vv.height + 'px'); r.setProperty('--vvt', vv.offsetTop + 'px'); }
+if (vv) { vv.addEventListener('resize', fitVV); vv.addEventListener('scroll', fitVV); fitVV(); }
+
+// ============================================================================
+//  START
+// ============================================================================
+const emptyBox = document.getElementById('empty');
+function start(files, nameLines) {
+  const { items, missing, noName, noImage, hasNames } = makeItems(files, nameLines);
+  setErrors(noName, noImage, hasNames);
+  if (!items.length) { emptyBox.hidden = false; return; }
+  emptyBox.hidden = true; build(items, missing);
+}
+let picked = { files: [], names: null };
+function fromPicker() { if (picked.files.length) start(picked.files, picked.names || []); }
+document.getElementById('pickDir').addEventListener('change', async e => {
+  const all = [...e.target.files];
+  picked.files = all.filter(f => IMG_RE.test(f.name)).map(f => ({ url: URL.createObjectURL(f), name: f.name }));
+  const nf = all.find(f => /^names(\.txt)?$/i.test(f.name));
+  if (nf) picked.names = (await nf.text()).split(/\r\n|\r|\n/);
+  fromPicker();
+});
+document.getElementById('pickNames').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  picked.names = (await f.text()).split(/\r\n|\r|\n/);
+  fromPicker();
+});
+if (window.POSTER_FILES && window.POSTER_FILES.length) {
+  start(window.POSTER_FILES.filter(f => IMG_RE.test(f)).map(f => ({ url: 'posters/' + encodeURIComponent(f), name: f })), window.POSTER_NAMES || []);
+} else emptyBox.hidden = false;
+</script>
+</body>
+</html>
