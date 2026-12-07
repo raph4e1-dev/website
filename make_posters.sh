@@ -4,14 +4,43 @@
 # "names" file, AND window.POSTERS, where each photo is already matched with its
 # line in the names file (title, year, artist).
 #
-# Put this file next to mindmap.html and the "posters" folder, then in Terminal:
+# Put this file, mindmap.html, the "names.txt" file and the "posters" folder all in the SAME
+# folder, then in Terminal:
 #     sh make_posters.sh
 # Run it again every time you add posters or edit the names file.
+#
+# The names file (names.txt) now lives NEXT TO this script, not inside the posters folder.
+# (names, names.txt, Names.txt, NAMES.txt, names.text and names.rtf are all accepted.)
+#
+# SEVERAL POSTERS FOR THE SAME FILM (new):
+#   Just add the extra photos to the posters folder. Every photo whose name matches the film is
+#   linked to the same line of the names file (same title, year and artist). To keep the file
+#   names distinct you can add a small suffix, which is ignored when matching:
+#       Alien (1979).jpg        Alien (1979) (2).jpg        Alien (1979) (3).jpg
+#       Alien alt.jpg           Alien_alt2.jpg              Alien-alt.jpg
+#   (a number in brackets like "(2)" or the word "alt" at the very end of the name)
+#   Different names also work, as long as each one matches the film: Alien.jpg, Alien teaser.jpg...
+#   At the end the script tells you which films have more than one poster.
+#
+# SEVERAL VERSIONS OF A FILM WITH DIFFERENT ARTISTS (names file):
+#       Alien (1979) - Wiktor Gorka - Poland
+#       Alien (1979) (2) - Another Artist - France
+#   "(2)", "(3)"... after the title or the year = another version of the film. The poster file with the same
+#   number, "Alien (1979) (2).jpg", is linked to that line. The country goes after the artist: "Artist - Country".
+#
+# NOTES (Google Doc):
+#   The script also downloads your Google Doc into "notes.js", which mindmap.html reads for its Notes
+#   page (one clickable button per tab). The doc must be shared as "anyone with the link can view".
+#   The tabs are found automatically in the doc's page. If that fails, or to choose them yourself, create a file "notes-tabs.txt" next to this script, one tab per line:
+#       t.0 | Posters
+#       t.abc123def | Poland
+#   (click a tab in the doc: its id is the "tab=t.xxxx" part of the address bar). Without that file,
+#   the script uses what it finds (or only the first tab, called "Notes"). Run the script again to refresh the notes.
 #
 # How matching works (two passes):
 #   1. EXACT: a photo matches a line when its file name contains the whole title (letters and digits
 #      only, case/accents/punctuation ignored). A line with the same year wins, then the longest title.
-#   2. SIMILAR (new): photos left over are compared word by word with the lines of the names file:
+#   2. SIMILAR: photos left over are compared word by word with the lines of the names file:
 #        - small words (the, of, in, vol...) and years are ignored
 #        - a word with a typo still counts (Connann = Conann)
 #        - the photo name may be shorter than the title ("Kill Bill" = "Kill Bill: Vol. 1",
@@ -31,9 +60,9 @@ if [ ! -d "$DIR" ]; then
   exit 1
 fi
 
-# the names file: with or without .txt, inside the posters folder or next to this script
+# the names file: with or without .txt, next to this script
 NAMES=""
-for c in "$DIR/names" "$DIR/names.txt" "$DIR/Names.txt" "$DIR/NAMES.txt" "$DIR/names.text" "$DIR/names.rtf" "names" "names.txt" "Names.txt" "NAMES.txt" "names.text" "names.rtf"; do
+for c in "names" "names.txt" "Names.txt" "NAMES.txt" "names.text" "names.rtf"; do
   if [ -f "$c" ]; then NAMES="$c"; break; fi
 done
 
@@ -72,13 +101,21 @@ quote() {
   echo "window.POSTER_NAMES = ["
   quote < "$TMP_NAMES"
   echo "];"
-  echo "// each poster file joined with its line from the names file"
+  echo "// each poster file joined with its line from the names file (a film can have several posters)"
   echo "window.POSTERS = ["
   awk '
     function norm(s) { s = tolower(s); gsub(/[^a-z0-9]/, "", s); return s }
     function esc(s)  { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
     function warn(s) { print s | "cat 1>&2" }
+
+    # removes a "second poster" suffix at the very end of a file name: " (2)", " (3)", " alt", "_alt2"...
+    function stripvar(s,   v) {
+      FVTMP = 1
+      if (match(s, /[ _-]*\([0-9][0-9]?\)/)) { v = substr(s, RSTART, RLENGTH); gsub(/[^0-9]/, "", v); FVTMP = v + 0; s = substr(s, 1, RSTART - 1) substr(s, RSTART + RLENGTH) }
+      sub(/[ _-]+[Aa][Ll][Tt][0-9]*[ ]*$/, "", s)
+      return s
+    }
 
     # words that do not count when comparing names
     function issig(t) {
@@ -134,6 +171,8 @@ quote() {
     # first file: the names
     FILENAME == ARGV[1] {
       line = trim($0); if (line == "") next
+      orig = line; ver = 1
+      if (match(line, /\([0-9][0-9]?\)/)) { ver = substr(line, RSTART + 1, RLENGTH - 2) + 0; line = trim(substr(line, 1, RSTART - 1) substr(line, RSTART + RLENGTH)) }
       year = ""; rest = ""; title = line
       if (match(line, /\((19|20)[0-9][0-9]\)/)) {
         year = substr(line, RSTART + 1, 4)
@@ -144,8 +183,12 @@ quote() {
         if (i > 0) { title = trim(substr(line, 1, i - 1)); rest = trim(substr(line, i)) }
       }
       sub(/^[ \t]*-[ \t]*/, "", rest)
+      country = ""
+      if (match(rest, /\[[^]]+\]/)) { country = trim(substr(rest, RSTART + 1, RLENGTH - 2)); rest = trim(substr(rest, 1, RSTART - 1) substr(rest, RSTART + RLENGTH)) }
+      np = split(rest, ap, /[ ]*-[ ]+|[ ]+-[ ]*/)
+      if (np >= 2 && country == "") { country = trim(ap[np]); rest = trim(ap[1]); for (k = 2; k < np; k++) rest = rest " - " trim(ap[k]) }
       if (rest == "") rest = "Not Searched"
-      n++; T[n] = title; Y[n] = year; A[n] = rest; K[n] = norm(title); L[n] = line
+      n++; T[n] = title; Y[n] = year; A[n] = rest; K[n] = norm(title); L[n] = orig; V[n] = ver; C[n] = country
       cnt = tokenize(title, tk); NA[n] = cnt; sg = 0
       for (k = 1; k <= cnt; k++) {
         TAll[n, k] = tk[k]
@@ -157,7 +200,9 @@ quote() {
 
     # second file: the poster files (only stored here, matched in END)
     {
-      nf++; FN[nf] = $0; base = $0; sub(/\.[^.]*$/, "", base); FB[nf] = base
+      nf++; FN[nf] = $0; base = $0; sub(/\.[^.]*$/, "", base)
+      base = stripvar(base)          # "Alien (2)" and "Alien alt" are matched as "Alien"
+      FB[nf] = base; FV[nf] = FVTMP
       fy = ""
       if (match(base, /\((19|20)[0-9][0-9]\)/)) fy = substr(base, RSTART + 1, 4)
       else if (match(base, /(19|20)[0-9][0-9]/)) fy = substr(base, RSTART, 4)
@@ -166,6 +211,7 @@ quote() {
 
     END {
       # ---- pass 1: the whole title is inside the file name
+      # (several photos can end up on the same line: that is how a film gets several posters)
       for (f = 1; f <= nf; f++) {
         nb = norm(FB[f]); fy = FY[f]
         nbn = FB[f]; gsub(/\(?(19|20)[0-9][0-9]\)?/, "", nbn); nbn = norm(nbn)
@@ -176,6 +222,7 @@ quote() {
           else if (index(nb, K[i]) == 0) continue
           sc = length(K[i])
           if (fy != "" && Y[i] == fy) sc += 1000
+          if (V[i] == FV[f]) sc += 500                                 # same version number (2), (3)...
           if (sc > bs) { bs = sc; best = i }
         }
         M[f] = best
@@ -210,7 +257,7 @@ quote() {
           if (ac) { sc = 0.9; cov = 1 }
           if (mt == 0 && !ac) continue
           if (FY[f] != "" && Y[i] == FY[f]) sc += 0.1
-          if (!(i in used)) sc += 0.02
+          if (V[i] == FV[f]) sc += 0.05
           if (sc > bs + 0.000001) { second = bs; bs = sc; best = i; bcov = cov }
           else if (sc > second) second = sc
         }
@@ -228,15 +275,17 @@ quote() {
       for (f = 1; f <= nf; f++) {
         b = M[f]
         if (b > 0) {
-          t = T[b]; y = (Y[b] != "" ? Y[b] : FY[f]); a = A[b]
+          PC[b]++
+          t = T[b]; y = (Y[b] != "" ? Y[b] : FY[f]); a = A[b]; c = C[b]
         } else {
           t = FB[f]; gsub(/_+/, " ", t); sub(/[ ]*\((19|20)[0-9][0-9]\)?[ ]*$/, "", t)
-          y = FY[f]; a = "Not Searched"
+          y = FY[f]; a = "Not Searched"; c = ""
           warn("  no match in names file for: " FN[f])
         }
-        printf "  {\"file\": \"%s\", \"title\": \"%s\", \"year\": \"%s\", \"artist\": \"%s\"},\n", esc(FN[f]), esc(t), esc(y), esc(a)
+        printf "  {\"file\": \"%s\", \"title\": \"%s\", \"year\": \"%s\", \"artist\": \"%s\", \"country\": \"%s\"},\n", esc(FN[f]), esc(t), esc(y), esc(a), esc(c)
       }
       for (i = 1; i <= n; i++) if (!(i in used)) warn("  no poster photo found for: " L[i])
+      for (i = 1; i <= n; i++) if (PC[i] > 1) warn("  " PC[i] " posters for: " L[i])
     }
   ' "$TMP_NAMES" "$TMP_FILES"
   echo "];"
@@ -246,6 +295,53 @@ COUNT=$(wc -l < "$TMP_FILES" | tr -d ' ')
 echo "Done: $COUNT posters listed in posters.js"
 if [ -n "$NAMES" ] && [ "$NAMES_COUNT" -gt 0 ]; then echo "Names file used: $NAMES ($NAMES_COUNT lines)"
 elif [ -n "$NAMES" ]; then echo "WARNING: \"$NAMES\" was found but no readable lines came out of it (empty file? RTF/Word format?). Save it as plain text (.txt, one film per line) and run again."
-else echo "No names file found (looked for \"names\" / \"names.txt\" / \"names.text\"): every artist will show Not Searched."; fi
+else echo "No names file found next to this script (looked for \"names\" / \"names.txt\" / \"names.text\"): every artist will show Not Searched."; fi
 OTHER=$(ls -1 "$DIR" | grep -ciE '\.(tiff?|heic|psd|pdf|bmp)$')
 if [ "$OTHER" -gt 0 ]; then echo "Note: $OTHER file(s) are TIFF/HEIC/PSD/PDF/BMP, which browsers cannot show: convert them to .webp or .jpg."; fi
+
+# ---- NOTES: download the Google Doc (one entry per tab) into notes.js
+DOC_ID="1Z_WdkwxLnxLzspPgLR87MYHoel3e-9PzmhCn3Ru5La8"
+TMP_DOC=$(mktemp); TMP_NOTES=$(mktemp); TMP_LIST=$(mktemp)
+trap 'rm -f "$TMP_NAMES" "$TMP_FILES" "$TMP_DOC" "$TMP_NOTES" "$TMP_LIST"' EXIT
+TABS_MODE=single
+if [ -f notes-tabs.txt ]; then
+  tr '\r' '\n' < notes-tabs.txt | sed -e '/^[[:space:]]*$/d' -e '/^#/d' > "$TMP_LIST"; TABS_MODE=manual
+else
+  # find the tabs (id + name) in the doc's own page
+  curl -sL --max-time 60 -A 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36' "https://docs.google.com/document/d/$DOC_ID/edit" > "$TMP_DOC" 2>/dev/null
+  perl -0ne 'binmode(STDOUT, ":utf8"); sub u { my $t = shift; $t =~ s/\\u([0-9a-fA-F]{4})/chr(hex($1))/ge; $t =~ s/\\\//\//g; $t }
+    if (/\\?"ty\\?"\s*:\s*\\?"mkch\\?"\s*,\s*\\?"d\\?"\s*:\s*\[\[\s*\d+\s*,\s*\\?"([^"\\]{1,80})\\?"/) { print "t.0|" . u($1) . "\n" }
+    while (/\\?"ty\\?"\s*:\s*\\?"ac\\?"\s*,\s*\\?"d\\?"\s*:\s*\[\\?"(t\.[a-z0-9]+)\\?"\s*,\s*\[\s*\d+\s*,\s*\\?"([^"\\]{1,80})\\?"/g) { print "$1|" . u($2) . "\n" }' "$TMP_DOC" 2>/dev/null | awk -F'|' '!seen[$1]++' > "$TMP_LIST"
+  if [ -s "$TMP_LIST" ]; then TABS_MODE=auto
+  else
+    echo "|Notes" > "$TMP_LIST"
+    cp "$TMP_DOC" notes-debug.html 2>/dev/null
+    echo "Note: could not find the tabs in the doc's page (saved as notes-debug.html), so only the first tab is downloaded."
+  fi
+fi
+json_str() { tr -d '\r' | tr '\t' ' ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | awk 'BEGIN{printf "\""} {if (NR>1) printf "\\n"; printf "%s", $0} END{printf "\""}'; }
+N_OK=0; N_ALL=0
+{
+  echo "// generated by make_posters.sh from the Google Doc - run it again to refresh the notes"
+  echo "window.NOTES_FETCHED = \"$(date '+%d %b %Y, %H:%M')\";"
+  echo "window.NOTES_TABS = ["
+  while IFS='|' read -r tid tname; do
+    tid=$(printf '%s' "$tid" | tr -d ' '); tname=$(printf '%s' "$tname" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+    [ -z "$tname" ] && tname="${tid:-Notes}"
+    N_ALL=$((N_ALL + 1))
+    url="https://docs.google.com/document/d/$DOC_ID/export?format=html"; [ -n "$tid" ] && url="$url&tab=$tid"
+    if curl -fsSL --max-time 60 "$url" > "$TMP_DOC" 2>/dev/null && ! grep -q 'ServiceLogin' "$TMP_DOC" && grep -qi '<body' "$TMP_DOC"; then
+      N_OK=$((N_OK + 1))
+      printf '  {"name": %s, "html": %s},\n' "$(printf '%s' "$tname" | json_str)" "$(json_str < "$TMP_DOC")"
+    else
+      echo "  could not download the notes tab: $tname" >&2
+    fi
+  done < "$TMP_LIST"
+  echo "];"
+} > "$TMP_NOTES"
+if [ "$N_OK" -gt 0 ]; then
+  cp "$TMP_NOTES" notes.js; echo "Notes: $N_OK/$N_ALL tab(s) downloaded from the Google Doc into notes.js"
+  if [ "$TABS_MODE" = single ]; then echo "Tip: to choose the tabs yourself, create notes-tabs.txt (see the top of this script)."; fi
+else
+  echo "WARNING: could not download the Google Doc (no internet, or it is not shared as \"anyone with the link\"). notes.js was left unchanged."
+fi
