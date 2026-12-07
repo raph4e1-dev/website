@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e1e1e">
+<title>Raphaël Desjardins – Poster collection</title>
+<style>
+  :root {
+    --bg: #1e1e1e;
+    --line: #4d4d4d;
+    --ink: #dadada;
+    --soft: #8f8f8f;
+    --red: #d8352a;                /* placeholder while a poster loads */
+    --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --top: max(18px, env(safe-area-inset-top));
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); }
+  body { min-height: 100%; }
+
+  /* top bar */
+  .bar { position: fixed; z-index: 6; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start;
+         padding: var(--top) 5vw 14px; background: linear-gradient(var(--bg) 70%, transparent); pointer-events: none; }
+  .bar > * { pointer-events: auto; }
+  .back { padding: 6px 0; font: 700 14px var(--font); color: var(--ink); text-decoration: none; }
+  .back:hover { text-decoration: underline; }
+  .back:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+  .meta { text-align: right; pointer-events: none; }
+  .meta b { display: block; padding-top: 6px; font: 500 13px var(--font); color: var(--soft); }
+  .meta i { font: italic 300 11px var(--font); color: var(--soft); }
+
+  /* the stage: every poster fits on this one screen, no scroll */
+  html, body { height: 100%; height: 100dvh; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  main { position: fixed; z-index: 1; left: 5vw; right: 5vw; top: calc(var(--top) + 52px); bottom: 24px; }
+  .card { position: absolute; left: 0; top: 0; overflow: hidden; cursor: zoom-in; background: var(--red); box-shadow: 0 4px 16px rgba(0,0,0,.45);
+          transform: rotate(var(--r, 0deg)); transition: transform .25s cubic-bezier(.2,.7,.2,1), left .45s ease, top .45s ease, width .45s ease, height .45s ease; }
+  .card img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
+  .card .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 6px 6px; text-align: center; opacity: 0; pointer-events: none; transition: opacity .2s;
+               background: linear-gradient(transparent, rgba(0,0,0,.85)); }
+  .card .cap b { display: block; font: 700 11px/1.25 var(--font); color: #fff; }
+  .card .cap i { font: italic 300 10px/1.25 var(--font); color: #ccc; }
+  .card .cap b, .card .cap i { overflow-wrap: anywhere; }
+  /* Artists mode: names always visible, size follows the poster size */
+  .artists .card .cap { opacity: 1; padding-top: 16px; }
+  .artists .card .cap b { font-size: var(--cs, 11px); }
+  .artists .card .cap i { font-size: calc(var(--cs, 11px) * .9); }
+  .artists .card.tiny .cap i { display: none; }
+  #nomatch { position: fixed; z-index: 2; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; pointer-events: none; font: 300 13px/1.5 var(--font); color: var(--soft); }
+  #nomatch[hidden] { display: none; }
+  @media (hover: hover) { .card:hover { transform: rotate(0deg) scale(1.6); z-index: 50; box-shadow: 0 10px 40px rgba(0,0,0,.7); } .card:hover .cap { opacity: 1; } }
+
+  /* floating dock at the bottom: Notes - Filters - Artists - Errors */
+  :root { --dock: 78px; }
+  main { bottom: calc(var(--dock) + env(safe-area-inset-bottom)); }
+  #dock { position: fixed; z-index: 30; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 4px; padding: 5px;
+          background: rgba(30,30,30,.88); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1.5px solid var(--line); border-radius: 999px; box-shadow: 0 8px 30px rgba(0,0,0,.55); }
+  #dock button { display: flex; align-items: center; gap: 7px; font: 700 13px var(--font); color: var(--ink); background: transparent; border: 0; border-radius: 999px; padding: 9px 16px; cursor: pointer; white-space: nowrap; }
+  #dock button:hover:not(:disabled) { background: rgba(255,255,255,.09); }
+  #dock button.on, #dock button.on:hover { background: var(--ink); color: var(--bg); }
+  #dock button:disabled { opacity: .4; cursor: default; }
+  #dock button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  #dock .badge { min-width: 18px; padding: 0 6px; border-radius: 999px; background: var(--red); color: #fff; font: 700 11px/18px var(--font); text-align: center; }
+  #dock .badge[hidden] { display: none; }
+
+  /* decade buttons: pop up above the dock when you press Filters */
+  #filters { position: fixed; z-index: 29; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 60px); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+             width: max-content; max-width: min(92vw, 560px); padding: 12px; background: rgba(30,30,30,.97); border: 1.5px solid var(--line); border-radius: 20px; box-shadow: 0 8px 30px rgba(0,0,0,.55); }
+  #filters[hidden] { display: none; }
+  #filters button { font: 700 12px var(--font); color: var(--ink); background: var(--bg); border: 1.5px solid var(--line); border-radius: 999px; padding: 7px 14px; cursor: pointer; white-space: nowrap; flex: none; }
+  #filters button:hover { border-color: var(--ink); }
+  #filters button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  @media (max-width: 700px) {
+    main { left: 4vw; right: 4vw; top: calc(var(--top) + 44px); }
+    .bar { padding-left: 4vw; padding-right: 4vw; }
+    #box .cap b { font-size: 15px; }
+    #dock { max-width: 96vw; } #dock button { padding: 9px 12px; }
+    #filtersLbl { max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
+  }
+
+  /* full pages (Notes, Errors): they sit under the dock so you can jump from one to the other */
+  .page { position: fixed; z-index: 20; inset: 0; display: none; padding: var(--top) 5vw calc(var(--dock) + env(safe-area-inset-bottom)); background: var(--bg); }
+  .page.open { display: flex; }
+  .page .wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; max-width: 760px; margin: 0 auto; }
+  .page header { display: flex; align-items: baseline; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .page h2 { margin: 0; font: 700 18px var(--font); }
+  .page .sub { flex: 1; font: italic 300 12px var(--font); color: var(--soft); }
+  .page .x { font: 300 30px/1 var(--font); color: var(--ink); background: none; border: 0; cursor: pointer; padding: 0 4px; align-self: center; }
+  .page .body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 0 24px; }
+  .page h3 { margin: 22px 0 8px; font: 700 14px var(--font); }
+  .page h3:first-child { margin-top: 0; }
+  .page h3 span { font-weight: 300; color: var(--soft); }
+  .page ul { margin: 0; padding: 0; list-style: none; }
+  .page li { padding: 9px 0; border-bottom: 1px solid #2c2c2c; font: 400 13px/1.4 var(--font); word-break: break-word; }
+  .page li i { display: block; margin-top: 2px; font: italic 300 11px var(--font); color: var(--soft); }
+  .page .none { margin: 0; font: 300 13px/1.5 var(--font); color: var(--soft); }
+  .page .ok { color: #7fc48a; }
+  .note { padding: 14px 0; border-top: 1px solid var(--line); }
+  .note:first-child { padding-top: 0; border-top: 0; }
+  .note time { display: block; margin-bottom: 4px; font: 700 11px var(--font); letter-spacing: .02em; color: var(--soft); }
+  .note p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 14px/1.55 var(--font); }
+  .note a { color: var(--ink); text-decoration: underline; }
+  #notesBody .btn { display: inline-block; margin-top: 16px; }
+  @media (pointer: coarse), (max-width: 700px) { .note p { font-size: 15px; } #notesBody .btn { padding: 13px 20px; } }
+
+  #empty { position: fixed; z-index: 3; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; padding: 24px; }
+  #empty[hidden] { display: none; }
+  #empty h2 { margin: 0; font: 700 18px var(--font); }
+  #empty p { margin: 0; max-width: 470px; font: 300 13px/1.5 var(--font); color: var(--soft); }
+  #empty p b { color: var(--ink); font-weight: 700; }
+  .btn { cursor: pointer; font: 700 13px var(--font); color: var(--ink); border: 1.5px solid var(--ink); border-radius: 999px; padding: 9px 18px; }
+  .btn:hover { background: var(--ink); color: var(--bg); }
+
+  #box { position: fixed; z-index: 10; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 4vh 4vw; background: rgba(10,10,10,.92); cursor: zoom-out; }
+  #box.open { display: flex; }
+  #box img { max-width: 100%; max-height: calc(100% - 70px); object-fit: contain; box-shadow: 0 10px 60px rgba(0,0,0,.7); background: var(--red); cursor: default; }
+  #box .cap { text-align: center; max-width: 80vw; }
+  #box .cap b { display: block; font: 700 16px var(--font); color: var(--ink); }
+  #box .cap i { font: italic 300 13px var(--font); color: var(--soft); }
+  #box .x { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 5vw; font: 300 34px/1 var(--font); color: var(--ink); background: none; border: 0; cursor: pointer; padding: 4px 8px; }
+
+  /* phone: big tap targets, pages follow the on-screen keyboard, safe areas */
+  .page { top: var(--vvt, 0px); bottom: auto; height: var(--vvh, 100dvh);
+          padding-left: max(5vw, env(safe-area-inset-left)); padding-right: max(5vw, env(safe-area-inset-right)); }
+  .page .body { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+  #filters { max-height: 55vh; max-height: 55dvh; overflow-y: auto; }
+  @media (pointer: coarse), (max-width: 700px) {
+    :root { --dock: 86px; }
+    #dock button { min-height: 44px; padding: 0 16px; }
+    #filters button { min-height: 40px; padding: 0 16px; font-size: 13px; }
+    .page header { align-items: center; }
+    .page .x { min-width: 44px; min-height: 44px; font-size: 34px; }
+    .page .tool { min-height: 38px; }
+    .page li { padding: 12px 0; }
+    .back { padding: 12px 16px 12px 0; }
+    #box .x { padding: 10px 12px; }
+  }
+  @media (max-width: 440px) { #dock { gap: 2px; padding: 4px; } #dock button { padding: 0 10px; font-size: 12px; gap: 5px; } #filtersLbl { max-width: 72px; } }
+
+  /* filters: two groups (decade, country) */
+  #filters { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 14px; }
+  #filters .fg { display: flex; flex-direction: column; gap: 6px; }
+  #filters .fl { font: 700 11px var(--font); color: var(--soft); text-align: center; }
+  #filters .fb { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  #filters .fh { margin: 0; max-width: 400px; font: 300 12px/1.45 var(--font); color: var(--soft); text-align: center; }
+  #box { z-index: 40; }
+
+  /* notes: tab names + the text of the Google Doc tab */
+  .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 12px 0; border-bottom: 1px solid var(--line); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs[hidden] { display: none; }
+  .tabs button { flex: none; font: 700 12px var(--font); color: var(--ink); background: var(--bg); border: 1.5px solid var(--line); border-radius: 999px; padding: 7px 14px; cursor: pointer; white-space: nowrap; }
+  .tabs button:hover { border-color: var(--ink); }
+  .tabs button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .tabs button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .doc p, .doc .li { margin: 0 0 10px; font: 400 14px/1.55 var(--font); overflow-wrap: anywhere; white-space: pre-wrap; }
+  .doc .li { position: relative; }
+  .doc .li::before { content: "\2022"; position: absolute; left: 4px; color: var(--soft); }
+  .doc em { font-style: italic; }
+  .doc a { color: var(--ink); text-decoration: underline; }
+  .doc table { width: 100%; margin: 0 0 12px; border-collapse: collapse; }
+  .doc td { padding: 6px 8px; border: 1px solid var(--line); vertical-align: top; font: 400 13px/1.45 var(--font); }
+  .doc h3 { margin-top: 24px; }
+  .doc .rel { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; }
+  .doc .rel button { all: unset; display: block; cursor: zoom-in; }
+  .doc .rel button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .doc .rel img { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; background: var(--red); }
+  .doc .rel b { display: block; margin-top: 5px; font: 700 11px/1.25 var(--font); }
+  .doc .rel span { font: italic 300 10px/1.25 var(--font); color: var(--soft); }
+  @media (pointer: coarse), (max-width: 700px) { .doc p, .doc .li { font-size: 15px; } }
+</style>
+</head>
+<body>
+<div class="bar">
+  <a class="back" href="index.html">Back</a>
+  <div class="meta" aria-hidden="true"><b>Poster collection</b><i id="stats"></i></div>
+</div>
+
+<main id="list"></main>
+<div id="nomatch" hidden>No poster matches these filters.</div>
+<nav id="filters" aria-label="Filters" hidden></nav>
+
+<section class="page" id="pgErrors" role="dialog" aria-label="Errors" aria-hidden="true">
+  <div class="wrap">
+    <header><h2>Errors</h2><span class="sub" id="errSub"></span><button class="x" type="button" data-close aria-label="Close">&times;</button></header>
+    <div class="body" id="errBody"></div>
+  </div>
+</section>
+
+<section class="page" id="pgNotes" role="dialog" aria-label="Notes" aria-hidden="true">
+  <div class="wrap">
+    <header><h2>Notes</h2><span class="sub" id="noteSub"></span><button class="x" type="button" data-close aria-label="Close">&times;</button></header>
+    <nav class="tabs" id="noteTabs" role="tablist" aria-label="Notes tabs"></nav>
+    <div class="body" id="notesBody"></div>
+  </div>
+</section>
+
+<div id="dock" role="toolbar" aria-label="Tools">
+  <button id="dkNotes" type="button" aria-expanded="false">Notes</button>
+  <button id="dkFilters" type="button" aria-expanded="false" disabled><span id="filtersLbl">Filters</span></button>
+  <button id="dkArtists" type="button" aria-pressed="false" disabled>Artists</button>
+  <button id="dkErrors" type="button" aria-expanded="false">Errors <span class="badge" id="errBadge" hidden>0</span></button>
+</div>
+
+<div id="box" aria-hidden="true">
+  <button class="x" id="boxX" aria-label="Close">&times;</button>
+  <img id="boxImg" alt="">
+  <div class="cap"><b id="boxT"></b><i id="boxS"></i></div>
+</div>
+
+<div id="empty" hidden>
+  <h2>No posters found</h2>
+  <p>Run <b>make_posters.sh</b> once: it creates <b>posters.js</b> next to this page, with the list of your <b>posters</b> folder and your <b>names</b> file. Or load them right now (this is not kept after you close the page):</p>
+  <label class="btn">Choose the posters folder<input id="pickDir" type="file" webkitdirectory multiple hidden></label>
+  <label class="btn">Choose the names file<input id="pickNames" type="file" accept=".txt,text/plain" hidden></label>
+</div>
+
+<!-- written by make_posters.sh: window.POSTER_FILES and window.POSTER_NAMES -->
+<script src="posters.js"></script>
+<!-- written by make_posters.sh: window.NOTES_TABS (the tabs of the Google Doc) -->
+<script src="notes.js"></script>
+<script>
+// ============================================================================
+//  SETTINGS
+// ============================================================================
+const NOT_SEARCHED = 'Not Searched';
+const NOT_FOUND    = 'Not Found';
+
+// ============================================================================
+//  READING THE NAMES FILE
+//  Supported lines:   Movie Name (Date) - Artist        Movie Name (Date) - Not Found        Movie Name (Date)
+//                     or tab separated:  Movie Name (Date)<TAB>Artist     /     Movie Name<TAB>Date<TAB>Artist
+// ============================================================================
+const IMG_RE = /\.(jpe?g|png|webp|gif|avif|svg)$/i;
+const norm = s => String(s || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const yearOf = s => { const m = /(?:1[5-9]|20)\d{2}/.exec(s || ''); return m ? +m[0] : null; };
+
+function splitTitleDate(s) {          // takes the LAST (...) that contains a digit as the date
+  const re = /\(([^()]*)\)/g; let m, last = null;
+  while ((m = re.exec(s))) if (/\d/.test(m[1])) last = m;
+  if (!last) return { title: s.trim(), date: '', rest: '' };
+  return { title: s.slice(0, last.index).trim(), date: last[1].trim(), rest: s.slice(last.index + last[0].length) };
+}
+function cleanArtist(rest) {
+  let a = String(rest || '').replace(/^[\s\-–—:|,;=>]+/, '').replace(/^by\s+/i, '').trim();
+  const cnt = (s, ch) => s.split(ch).length - 1;
+  while (a.endsWith(')') && cnt(a, ')') > cnt(a, '(')) a = a.slice(0, -1).trim();   // stray ")" at the end
+  const w = a.match(/^\((.*)\)$/); if (w) a = w[1].trim();
+  if (!a) return '';
+  if (/^not\s*f\w{2,5}$/i.test(a)) return NOT_FOUND;
+  if (/^not\s*s\w{4,8}$/i.test(a)) return NOT_SEARCHED;
+  return a;
+}
+function parseNames(lines) {
+  const byFull = new Map(), byTitle = new Map(), all = [];
+  for (const raw of lines) {
+    let s = String(raw).replace(/^\uFEFF/, '').normalize('NFC').trim().replace(/^[-•*]\s+/, '');
+    if (!s || s[0] === '#') continue;
+    const raw0 = s; let ver = 1; s = s.replace(/\s*\((\d{1,2})\)/, (m, n) => { ver = +n; return ''; }).trim();   // "Alien (1979) (2) - Artist" = version 2 of the film
+    let country = ''; s = s.replace(/\s*\[([^\]]+)\]/g, (m, c) => { country = c.trim(); return ''; }).trim();   // optional tag: Movie (1979) - Artist [Poland]
+    let title, date, artist;
+    if (s.includes('\t')) {
+      const p = s.split('\t').map(x => x.trim()), f = splitTitleDate(p[0]);
+      if (f.date) { title = f.title; date = f.date; const q = p.slice(1).filter(x => x); artist = q[0] || f.rest; country = q[1] || country; }
+      else { title = p[0]; date = p[1] || ''; const q = p.slice(2).filter(x => x); artist = q[0] || ''; country = q[1] || country; }
+    } else { const t = splitTitleDate(s); title = t.title; date = t.date; artist = t.rest; }
+    if (!country) { const ap = String(artist).replace(/^[\s\-–—:|,;=>]+/, '').split(/\s*[-–—]\s+|\s+[-–—]\s*/).map(x => x.trim()).filter(Boolean); if (ap.length > 1) { country = ap.pop(); artist = ap.join(' - '); } }   // "Artist- Country"
+    if (!title) continue;
+    const e = { title, date, artist: cleanArtist(artist), country, ver, raw: raw0, used: false, dup: false };
+    const kt = norm(title), kf = kt + '|' + norm(date) + '|' + ver;
+    if (byFull.has(kf)) e.dup = true; else byFull.set(kf, e);
+    all.push(e);
+    if (!byTitle.has(kt)) byTitle.set(kt, []);
+    byTitle.get(kt).push(e);
+  }
+  return { byFull, byTitle, all };
+}
+function makeItems(files, nameLines) {  // files: [{url, name}]  ->  one item per poster file
+  const { byFull, byTitle, all } = parseNames(nameLines || []);
+  let missing = 0; const noName = [];
+  const items = files.map(f => {
+    let fv = 1;                                                      // "Title (1984) (2).jpg" = the poster of version 2
+    const base = f.name.normalize('NFC').replace(/\.[^./\\]+$/, '').replace(/[ _-]*\((\d{1,2})\)/, (m, n) => { fv = +n; return ''; }).replace(/[ _-]+alt\d*\s*$/i, '').trim(), p = splitTitleDate(base);   // "Title (1984) (2)" and "Title alt" = a second poster of the same film
+   
+    const pt = p.title || base, kt = norm(pt);
+    const key = kt + '|' + norm(p.date);
+    let e = byFull.get(key + '|' + fv) || (fv !== 1 ? byFull.get(key + '|1') : undefined);
+    let why = '';
+    if (!e) { const c = byTitle.get(kt) || [], v = c.filter(x => x.ver === fv), w = v.length ? v : (fv !== 1 ? c.filter(x => x.ver === 1) : []);
+      if (w.length === 1) e = w[0]; else if (w.length > 1) why = 'Several lines in the names file have this title: add the year to the file name, e.g. "Title (1984).jpg"'; }
+    if (e) e.used = true;
+    else { missing++; noName.push({ file: f.name, why: why || 'No line in the names file has this title' }); }
+    return { url: f.url, thumb: f.thumb, title: e ? e.title : pt, date: e ? (e.date || p.date) : p.date, artist: (e && e.artist) || NOT_SEARCHED, country: (e && e.country) || '' };
+  });
+  const noImage = all.filter(e => !e.used).map(e => ({ line: e.raw, why: e.dup ? 'Duplicate of another line (same title and date)' : 'No poster file has this title' }));
+  return { items, missing, noName, noImage, hasNames: all.length > 0 };
+}
+
+// ============================================================================
+//  THE LIST: decade -> year -> posters, all in lines, scrolling down
+// ============================================================================
+const list = document.getElementById('list'), filtersNav = document.getElementById('filters');
+let DECADES = [], curFilter = null, curCountry = null, COUNTRIES = [], ALL = [];
+const hasArtist = a => !!a && a !== NOT_FOUND && a !== NOT_SEARCHED;
+let artistsOnly = false, baseStats = '';
+const sub = it => it.date ? it.artist + ' (' + it.date + ')' : it.artist;
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+
+function build(items, missing) {
+  const map = new Map();
+  for (const it of items) {
+    const y = yearOf(it.date), d = y ? Math.floor(y / 10) * 10 : 0;
+    if (!map.has(d)) map.set(d, { label: d ? d + 's' : 'Unknown date', sort: d || 1e9, items: [] });
+    map.get(d).items.push(it);
+  }
+  const byYearTitle = (a, b) => (yearOf(a.date) || 0) - (yearOf(b.date) || 0) || a.title.localeCompare(b.title);
+  DECADES = [...map.values()].sort((a, b) => a.sort - b.sort);
+  DECADES.forEach(g => g.items.sort(byYearTitle));
+  baseStats = plural(items.length, 'poster') + (missing ? ' · ' + missing + ' not in the names file' : '');
+
+  ALL = items; notesDirty = true;
+  COUNTRIES = [...new Set(items.map(it => it.country).filter(Boolean))].sort((x, y) => x.localeCompare(y));
+  filtersNav.innerHTML = ''; document.getElementById('dkFilters').disabled = false; document.getElementById('dkArtists').disabled = false;
+  const grp = label => { const g = document.createElement('div'); g.className = 'fg'; const l = document.createElement('span'); l.className = 'fl'; l.textContent = label; const bx = document.createElement('div'); bx.className = 'fb'; g.append(l, bx); filtersNav.appendChild(g); return bx; };
+  const add = (bx, label, attr, val, fn) => { const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = label; bt.dataset[attr] = val; bt.addEventListener('click', fn); bx.appendChild(bt); };
+  const dBox = grp('Decade');
+  add(dBox, 'All', 'd', '', () => setFilter(null));
+  DECADES.forEach((g, i) => add(dBox, g.label, 'd', i, () => setFilter(i === curFilter ? null : i)));
+  const cBox = grp('Country');
+  if (COUNTRIES.length) {
+    add(cBox, 'All', 'c', '*', () => setCountry(null));
+    COUNTRIES.forEach(c => add(cBox, c, 'c', c, () => setCountry(c === curCountry ? null : c)));
+    if (items.some(it => !it.country)) add(cBox, 'No country', 'c', '', () => setCountry(curCountry === '' ? null : ''));
+  } else { const h = document.createElement('p'); h.className = 'fh'; h.textContent = 'No country yet: add [Country] at the end of a line in the names file, e.g. Alien (1979) - Artist - Poland'; cBox.appendChild(h); }
+  curCountry = null;
+  setFilter(null);
+}
+
+// seeded random, so the scatter stays the same when the window is resized
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+let cards = [], laidOut = 0;
+
+function card(it, rnd) {
+  const c = document.createElement('div'); c.className = 'card';
+  const im = document.createElement('img'); im.src = it.thumb || it.url; if (it.thumb) im.onerror = () => { im.onerror = null; im.src = it.url; }; im.alt = it.title; im.decoding = 'async'; im.draggable = false;
+  c.a = 2 / 3;                                                    // width / height, replaced by the real shape once the image loads
+  c.jx = rnd(); c.jy = rnd() * 2 - 1; c.w8 = .3 + rnd(); c.style.setProperty('--r', ((rnd() * 2 - 1) * 3.5).toFixed(2) + 'deg');
+  im.onload = () => { if (im.naturalWidth && im.naturalHeight) { c.a = im.naturalWidth / im.naturalHeight; relayout(); } };
+  const cap = document.createElement('div'); cap.className = 'cap';
+  const b = document.createElement('b'); const s = document.createElement('i');
+  if (artistsOnly) { b.textContent = it.artist; s.textContent = it.date ? it.title + ' (' + it.date + ')' : it.title; }
+  else { b.textContent = it.title; s.textContent = sub(it); }
+  cap.append(b, s); c.append(im, cap); c.title = it.title;
+  c.addEventListener('click', () => openBox({ url: it.url, title: it.title, subText: sub(it) }));
+  return c;
+}
+
+// Biggest poster height that still lets every poster fit on the screen, then a loose, shuffled scatter around that
+function layout() {
+  const cw = list.clientWidth, ch = list.clientHeight, n = cards.length; if (!n || !cw || !ch) return;
+  const gap = 6, pack = (h, W) => { const rows = [[]]; let x = 0;
+    for (const c of cards) { const w = h * c.a; if (x > 0 && x + w > W) { rows.push([]); x = 0; } rows[rows.length - 1].push(c); x += w + gap; }
+    return rows; };
+  const W = cw * .94, H = ch * .92;
+  let lo = 6, hi = Math.min(ch * .7, 400);
+  for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2, r = pack(m, W); if (r.length * (m + gap) <= H) lo = m; else hi = m; }
+  const h = lo, rows = pack(h, W), T = rows.length * (h + gap) - gap, y0 = (ch - T) / 2;
+  rows.forEach((row, ri) => {
+    const rw = row.reduce((t, c) => t + h * c.a, 0) + gap * (row.length - 1), extra = Math.max(0, cw - rw - h * .3);
+    const tot = row.reduce((t, c) => t + c.w8, 0), last = ri === rows.length - 1;
+    let x = last ? (cw - rw) / 2 : h * .15;
+    row.forEach(c => {
+      const w = h * c.a, y = y0 + ri * (h + gap) + c.jy * Math.min(h * .12, Math.max(0, ch - T) / 2 + h * .05);
+      c.style.width = w + 'px'; c.style.height = h + 'px';
+      c.style.setProperty('--cs', Math.max(8, Math.min(13, h * .085)).toFixed(1) + 'px'); c.classList.toggle('tiny', h < 90);
+      c.style.left = Math.min(cw - w, Math.max(0, x)) + 'px'; c.style.top = Math.min(ch - h, Math.max(0, y)) + 'px';
+      x += w + gap + (last ? 0 : extra * c.w8 / tot);
+    });
+  });
+}
+function relayout() { cancelAnimationFrame(laidOut); laidOut = requestAnimationFrame(layout); }
+addEventListener('resize', relayout); addEventListener('orientationchange', () => setTimeout(relayout, 250));
+
+function setFilter(i) { curFilter = i; applyFilters(); }
+function setCountry(c) { curCountry = c; applyFilters(); }
+function applyFilters() {
+  const i = curFilter, c = curCountry;
+  document.getElementById('filtersLbl').textContent = 'Filters' + (i === null ? '' : ' \u00b7 ' + DECADES[i].label) + (c === null ? '' : ' \u00b7 ' + (c || 'No country'));
+  if (!COUNTRIES.length) closeFilters();
+  filtersNav.querySelectorAll('[data-d]').forEach(b => b.classList.toggle('on', (b.dataset.d === '' ? null : +b.dataset.d) === i));
+  filtersNav.querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', (b.dataset.c === '*' ? null : b.dataset.c) === c));
+  list.innerHTML = ''; cards = [];
+  const rnd = rng((Date.now() & 0xffff) + 1), pool = [];
+  for (const g of (i === null ? DECADES : [DECADES[i]])) pool.push(...g.items);
+  if (c !== null) { const keep = pool.filter(it => it.country === c); pool.length = 0; pool.push(...keep); }
+  if (artistsOnly) { const keep = pool.filter(it => hasArtist(it.artist)); pool.length = 0; pool.push(...keep); }
+  for (let k = pool.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [pool[k], pool[j]] = [pool[j], pool[k]]; }   // shuffle
+  document.body.classList.toggle('artists', artistsOnly);
+  for (const it of pool) { const c = card(it, rnd); cards.push(c); list.appendChild(c); }
+  document.getElementById('nomatch').hidden = pool.length > 0;
+  document.getElementById('stats').textContent = baseStats + (artistsOnly ? ' · ' + pool.length + ' with an artist' : '');
+  layout();
+}
+
+// ---- large view of a poster (tap anywhere, the cross, or Esc to close)
+const box = document.getElementById('box'), boxImg = document.getElementById('boxImg');
+function openBox(n) {
+  boxImg.src = n.url; boxImg.alt = n.title;
+  document.getElementById('boxT').textContent = n.title;
+  document.getElementById('boxS').textContent = n.subText;
+  box.classList.add('open'); box.setAttribute('aria-hidden', 'false');
+}
+function closeBox() { box.classList.remove('open'); box.setAttribute('aria-hidden', 'true'); boxImg.removeAttribute('src'); }
+box.addEventListener('click', e => { if (e.target !== boxImg) closeBox(); });
+document.getElementById('boxX').addEventListener('click', closeBox);
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (box.classList.contains('open')) closeBox();
+  else if (!filtersNav.hidden) closeFilters();
+  else if (curPage) showPage(curPage);
+  else if (curFilter !== null || curCountry !== null) { curCountry = null; setFilter(null); }
+});
+
+// ============================================================================
+//  DOCK: Notes - Filters - Artists - Errors
+// ============================================================================
+const dk = { notes: document.getElementById('dkNotes'), filters: document.getElementById('dkFilters'), artists: document.getElementById('dkArtists'), errors: document.getElementById('dkErrors') };
+const pageEl = { notes: document.getElementById('pgNotes'), errors: document.getElementById('pgErrors') };
+let curPage = null;
+
+function closeFilters() { filtersNav.hidden = true; dk.filters.classList.remove('on'); dk.filters.setAttribute('aria-expanded', 'false'); }
+function showPage(name) {                       // pressing the same button again closes the page
+  curPage = name === curPage ? null : name;
+  for (const k in pageEl) {
+    const on = k === curPage;
+    pageEl[k].classList.toggle('open', on); pageEl[k].setAttribute('aria-hidden', on ? 'false' : 'true');
+    dk[k].classList.toggle('on', on); dk[k].setAttribute('aria-expanded', on ? 'true' : 'false');
+  }
+  closeFilters();
+  if (curPage === 'notes') loadNotes();
+}
+dk.notes.addEventListener('click', () => showPage('notes'));
+dk.errors.addEventListener('click', () => showPage('errors'));
+dk.artists.addEventListener('click', () => {      // only posters whose artist is known, with the artist names shown
+  if (curPage) showPage(curPage);
+  artistsOnly = !artistsOnly;
+  dk.artists.classList.toggle('on', artistsOnly); dk.artists.setAttribute('aria-pressed', artistsOnly ? 'true' : 'false');
+  setFilter(curFilter);
+});
+dk.filters.addEventListener('click', () => {
+  if (!filtersNav.hidden) { closeFilters(); return; }
+  if (curPage) showPage(curPage);               // closes the open page
+  filtersNav.hidden = false; dk.filters.classList.add('on'); dk.filters.setAttribute('aria-expanded', 'true');
+});
+document.addEventListener('click', e => { if (!filtersNav.hidden && !filtersNav.contains(e.target) && !dk.filters.contains(e.target)) closeFilters(); });
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => showPage(curPage)));
+
+// ============================================================================
+//  ERRORS: photos with no line in the names file, and lines with no photo
+//  (uses exactly the same matching as the poster counter at the top)
+// ============================================================================
+function setErrors(noName, noImage, hasNames) {
+  const n = noName.length + noImage.length, badge = document.getElementById('errBadge'), body = document.getElementById('errBody');
+  badge.textContent = n; badge.hidden = !n;
+  document.getElementById('errSub').textContent = n ? plural(n, 'problem') : 'nothing to fix';
+  body.innerHTML = '';
+  const section = (title, rows, key, empty) => {
+    const h = document.createElement('h3'); h.append(title + ' ');
+    const c = document.createElement('span'); c.textContent = '(' + rows.length + ')'; h.append(c); body.appendChild(h);
+    if (!rows.length) { const p = document.createElement('p'); p.className = 'none ok'; p.textContent = empty; body.appendChild(p); return; }
+    const ul = document.createElement('ul');
+    for (const r of rows) {
+      const li = document.createElement('li'); li.append(r[key]);
+      const i = document.createElement('i'); i.textContent = r.why; li.appendChild(i); ul.appendChild(li);
+    }
+    body.appendChild(ul);
+  };
+  if (!hasNames) { const p = document.createElement('p'); p.className = 'none'; p.textContent = 'No names file was loaded, so every photo counts as not linked.'; body.appendChild(p); body.appendChild(document.createElement('br')); }
+  section('Photos with no name in the names file', noName.slice().sort((a, b) => a.file.localeCompare(b.file)), 'file', 'None: every photo is linked to a line.');
+  section('Names with no photo', hasNames ? noImage : [], 'line', hasNames ? 'None: every line has a photo.' : 'No names file loaded.');
+}
+
+// ============================================================================
+//  NOTES: the tabs of the Google Doc, downloaded by make_posters.sh into notes.js
+//  Each tab name is a button that opens its text. Anything in ITALIC that is a country
+//  or an artist of the collection brings the matching posters at the end of the tab.
+// ============================================================================
+const notesBody = document.getElementById('notesBody'), noteTabs = document.getElementById('noteTabs');
+let notesTab = 0, notesDirty = true;
+const SPLIT = /\s*(?:,|;|&|\/|\band\b|\bet\b)\s*/i;
+function docStyles(doc) {                       // Google exports italic/bold as CSS classes: .c3{font-style:italic}
+  const m = {}, css = [...doc.querySelectorAll('style')].map(x => x.textContent).join('\n').replace(/@import[^;]*;/g, '');
+  for (const r of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    const d = r[2], i = /font-style\s*:\s*italic/i.test(d) ? 1 : /font-style\s*:\s*normal/i.test(d) ? 0 : null,
+      b = /font-weight\s*:\s*(?:bold|[6-9]00)/i.test(d) ? 1 : /font-weight\s*:\s*(?:normal|[1-5]00)/i.test(d) ? 0 : null;
+    for (const sel of r[1].split(',')) { const k = /^\s*\.([\w-]+)\s*$/.exec(sel); if (!k) continue; const o = m[k[1]] || (m[k[1]] = {}); if (i !== null) o.i = i; if (b !== null) o.b = b; }
+  }
+  return m;
+}
+function docBlocks(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html'), st = docStyles(doc), out = [];
+  const flags = (el, f) => {
+    let i = f.i, b = f.b; const tg = el.tagName;
+    if (tg === 'I' || tg === 'EM') i = 1; if (tg === 'B' || tg === 'STRONG') b = 1;
+    for (const c of el.classList) { const o = st[c]; if (o) { if (o.i !== undefined) i = o.i; if (o.b !== undefined) b = o.b; } }
+    const sy = el.getAttribute('style') || '';
+    if (/font-style\s*:\s*italic/i.test(sy)) i = 1; else if (/font-style\s*:\s*normal/i.test(sy)) i = 0;
+    if (/font-weight\s*:\s*(?:bold|[6-9]00)/i.test(sy)) b = 1;
+    return { i, b };
+  };
+  const runs = (node, f, href, acc) => {
+    for (const n of node.childNodes) {
+      if (n.nodeType === 3) { const t = n.textContent.replace(/\u00a0/g, ' ').replace(/[\r\n]+\s*/g, ' '); if (t) acc.push({ t, i: f.i, b: f.b, h: href }); }
+      else if (n.nodeType === 1) {
+        if (n.tagName === 'BR') { acc.push({ t: '\n' }); continue; }
+        if (/^(STYLE|SCRIPT|IMG)$/.test(n.tagName)) continue;
+        let h = href;
+        if (n.tagName === 'A') { h = n.getAttribute('href') || ''; const q = /[?&]q=([^&]+)/.exec(h); if (/google\.com\/url/.test(h) && q) h = decodeURIComponent(q[1]); }
+        runs(n, flags(n, f), h, acc);
+      }
+    }
+    return acc;
+  };
+  const has = r => r.some(x => x.t.trim());
+  const walk = el => {
+    for (const n of el.children) {
+      const t = n.tagName;
+      if (/^(STYLE|SCRIPT|HEAD)$/.test(t)) continue;
+      if (/^(H[1-6]|P)$/.test(t)) { const r = runs(n, flags(n, {}), '', []); if (has(r)) out.push({ k: t === 'P' ? 'p' : 'h', r }); }
+      else if (t === 'UL' || t === 'OL') { const lv = +((/-(\d)\b/.exec(n.className) || [])[1] || 0); for (const li of n.children) { const r = runs(li, flags(li, {}), '', []); if (has(r)) out.push({ k: 'li', r, lv }); } }
+      else if (t === 'TABLE') { for (const tr of n.querySelectorAll('tr')) out.push({ k: 'tr', cells: [...tr.children].map(td => runs(td, flags(td, {}), '', [])) }); }
+      else walk(n);
+    }
+  };
+  walk(doc.body);
+  return out;
+}
+function fillRuns(el, r) {
+  for (const x of r) {
+    let n = document.createTextNode(x.t);
+    if (x.i) { const e = document.createElement('em'); e.appendChild(n); n = e; }
+    if (x.b) { const e = document.createElement('strong'); e.appendChild(n); n = e; }
+    if (x.h && /^https?:/i.test(x.h)) { const a = document.createElement('a'); a.href = x.h; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.appendChild(n); n = a; }
+    el.appendChild(n);
+  }
+}
+function italicTerms(blocks) {                  // every stretch of italic text, e.g. "Poland" or "Wiktor Górka"
+  const terms = new Set();
+  const take = r => {
+    let cur = ''; const flush = () => { const t = cur.trim(); cur = ''; if (t) terms.add(t); };
+    for (const x of r) { if (x.i) cur += x.t; else if (cur && !x.t.trim()) cur += x.t; else flush(); }
+    flush();
+  };
+  for (const b of blocks) { if (b.r) take(b.r); else if (b.cells) b.cells.forEach(take); }
+  return terms;
+}
+function relatedPosters(blocks) {               // posters whose country or artist is written in italic in the tab
+  const keys = new Set();
+  for (const t of italicTerms(blocks)) for (const q of [t, ...t.split(SPLIT)]) { const k = norm(q); if (k) keys.add(k); }
+  if (!keys.size) return [];
+  return ALL.filter(it => [it.country, ...(hasArtist(it.artist) ? [it.artist, ...it.artist.split(SPLIT)] : [])].some(n => n && keys.has(norm(n))));
+}
+function renderNotes() {
+  notesDirty = false;
+  const tabs = window.NOTES_TABS || [];
+  noteTabs.innerHTML = ''; notesBody.innerHTML = ''; noteTabs.hidden = !tabs.length;
+  document.getElementById('noteSub').textContent = tabs.length ? plural(tabs.length, 'tab') + (window.NOTES_FETCHED ? ' \u00b7 fetched ' + window.NOTES_FETCHED : '') : '';
+  const msg = t => { const p = document.createElement('p'); p.className = 'none'; p.textContent = t; notesBody.appendChild(p); };
+  if (!tabs.length) { msg('No notes yet. Run make_posters.sh: it downloads the Google Doc into notes.js, next to this page.'); return; }
+  if (notesTab >= tabs.length) notesTab = 0;
+  tabs.forEach((t, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = t.name; b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', i === notesTab ? 'true' : 'false'); b.classList.toggle('on', i === notesTab);
+    b.addEventListener('click', () => { notesTab = i; renderNotes(); }); noteTabs.appendChild(b);
+  });
+  const blocks = docBlocks(tabs[notesTab].html || ''), doc = document.createElement('div'); doc.className = 'doc'; let tbl = null;
+  for (const b of blocks) {
+    if (b.k === 'tr') { if (!tbl) { tbl = document.createElement('table'); doc.appendChild(tbl); } const tr = tbl.insertRow(); b.cells.forEach(c => fillRuns(tr.insertCell(), c)); continue; }
+    tbl = null;
+    const e = document.createElement(b.k === 'h' ? 'h3' : b.k === 'li' ? 'div' : 'p');
+    if (b.k === 'li') { e.className = 'li'; e.style.paddingLeft = (18 + b.lv * 18) + 'px'; }
+    fillRuns(e, b.r); doc.appendChild(e);
+  }
+  if (!blocks.length) msg('This tab is empty.');
+  const rel = relatedPosters(blocks);
+  if (rel.length) {
+    const h = document.createElement('h3'); h.append('Posters '); const c = document.createElement('span'); c.textContent = '(' + rel.length + ')'; h.append(c); doc.appendChild(h);
+    const g = document.createElement('div'); g.className = 'rel';
+    for (const it of rel) {
+      const b = document.createElement('button'); b.type = 'button';
+      const im = document.createElement('img'); im.src = it.thumb || it.url; if (it.thumb) im.onerror = () => { im.onerror = null; im.src = it.url; }; im.alt = it.title; im.loading = 'lazy'; im.decoding = 'async';
+      const t = document.createElement('b'); t.textContent = it.title; const u = document.createElement('span'); u.textContent = sub(it);
+      b.append(im, t, u); b.addEventListener('click', () => openBox({ url: it.url, title: it.title, subText: sub(it) })); g.appendChild(b);
+    }
+    doc.appendChild(g);
+  }
+  notesBody.appendChild(doc);
+}
+function loadNotes() { if (notesDirty) renderNotes(); }
+
+// phone: the pages follow the visible area (browser bars)
+const vv = window.visualViewport;
+function fitVV() { if (!vv) return; const r = document.documentElement.style; r.setProperty('--vvh', vv.height + 'px'); r.setProperty('--vvt', vv.offsetTop + 'px'); }
+if (vv) { vv.addEventListener('resize', fitVV); vv.addEventListener('scroll', fitVV); fitVV(); }
+
+// ============================================================================
+//  START
+// ============================================================================
+const emptyBox = document.getElementById('empty');
+function start(files, nameLines) {
+  const { items, missing, noName, noImage, hasNames } = makeItems(files, nameLines);
+  setErrors(noName, noImage, hasNames);
+  if (!items.length) { emptyBox.hidden = false; return; }
+  emptyBox.hidden = true; build(items, missing);
+}
+let picked = { files: [], names: null };
+function fromPicker() { if (picked.files.length) start(picked.files, picked.names || []); }
+document.getElementById('pickDir').addEventListener('change', async e => {
+  const all = [...e.target.files];
+  picked.files = all.filter(f => IMG_RE.test(f.name)).map(f => ({ url: URL.createObjectURL(f), name: f.name }));
+  const nf = all.find(f => /^names(\.txt)?$/i.test(f.name));
+  if (nf) picked.names = (await nf.text()).split(/\r\n|\r|\n/);
+  fromPicker();
+});
+document.getElementById('pickNames').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  picked.names = (await f.text()).split(/\r\n|\r|\n/);
+  fromPicker();
+});
+if (window.POSTER_FILES && window.POSTER_FILES.length) {
+  start(window.POSTER_FILES.filter(f => IMG_RE.test(f)).map(f => ({ url: (window.POSTER_WEB_DIR || 'posters') + '/' + encodeURIComponent(f), thumb: 'thumbs/' + encodeURIComponent(f), name: f })), window.POSTER_NAMES || []);
+} else emptyBox.hidden = false;
+</script>
+</body>
+</html>
